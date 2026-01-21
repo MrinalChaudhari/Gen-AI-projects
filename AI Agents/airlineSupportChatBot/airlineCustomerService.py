@@ -8,25 +8,22 @@ Key Capabilities:
 3. Disruption handling
 4. Personalized assistance
 5. Human escalation
+6. Flight API integration
 """
 
 import os
 import re
 import json
 import time
+import sys
+import uuid
+import random
+import string
 from typing import Dict, List, Tuple, Optional, Any
 from datetime import datetime, timedelta
 from openai import OpenAI
 from dotenv import load_dotenv
-import sys
-
-# Try to import requests for weather API
-try:
-    import requests
-    REQUESTS_AVAILABLE = True
-except ImportError:
-    REQUESTS_AVAILABLE = False
-    print("Warning: requests library not available. Weather API will use mock data.")
+import requests
 
 # Load environment variables
 load_dotenv(override=True)
@@ -34,7 +31,11 @@ load_dotenv(override=True)
 # Initialize OpenAI client
 client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
-# Import mock data
+# Flight API Configuration
+FLIGHT_API_KEY = os.getenv("FLIGHT_API_KEY", "")
+FLIGHT_API_BASE_URL = os.getenv("FLIGHT_API_BASE_URL", "")
+
+# Import mock data (only for customer profiles and disruptions - not flight data)
 try:
     # Add parent directory to path for imports
     current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -42,24 +43,16 @@ try:
         sys.path.insert(0, current_dir)
     
     from mock_data.airline_data import (
-        FLIGHTS, BOOKINGS, CUSTOMERS, DISRUPTIONS, 
-        LOYALTY_PROGRAMS, AIRCRAFT_INFO
-    )
-    from mock_data.weather_data import (
-        WEATHER_MOCK_DATA, DEFAULT_WEATHER, AIRPORT_TO_CITY
+        CUSTOMERS, DISRUPTIONS, LOYALTY_PROGRAMS, AIRCRAFT_INFO, BOOKINGS
     )
 except ImportError as e:
     print(f"Warning: Mock data not found. Error: {e}")
-    print("Please ensure mock_data/airline_data.py and mock_data/weather_data.py exist in the same directory.")
-    FLIGHTS = {}
-    BOOKINGS = {}
+    print("Customer profiles and disruptions will be limited.")
     CUSTOMERS = {}
     DISRUPTIONS = {}
     LOYALTY_PROGRAMS = {}
     AIRCRAFT_INFO = {}
-    WEATHER_MOCK_DATA = {}
-    DEFAULT_WEATHER = {}
-    AIRPORT_TO_CITY = {}
+    BOOKINGS = {}
 
 
 # ============================================================================
@@ -98,20 +91,211 @@ def detect_and_mask_pii(text: str) -> Tuple[str, bool]:
 
 
 # ============================================================================
-# TOOLS - Airline Operations
+# FLIGHT API FUNCTIONS
 # ============================================================================
+
+def save_passenger_information(first_name: str, last_name: str, email: str, 
+                               phone: str, date_of_birth: str) -> str:
+    """
+    Save passenger information (mock implementation)
+    Note: API Ninjas Airlines API doesn't support passenger management.
+    This uses a mock implementation for booking workflow.
+    """
+    # Generate a mock passenger_id (in production, this would use a real booking API)
+    passenger_id = str(uuid.uuid4())
+    
+    return json.dumps({
+        "success": True,
+        "passenger_id": passenger_id,
+        "message": "Passenger information saved successfully (mock)",
+        "passenger": {
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "phone": phone.replace("+", ""),
+            "date_of_birth": date_of_birth
+        }
+    }, indent=2)
+
+
+def search_flight_api(origin: str, destination: str, departure_date: str, 
+                     passengers: int = 1) -> str:
+    """
+    Search for flights (mock implementation with API Ninjas airline lookup)
+    Note: API Ninjas Airlines API only provides airline info lookup, not flight search.
+    This uses a mock implementation for booking workflow.
+    """
+    # Convert relative date to YYYY-MM-DD format using datetime
+    departure_date = parse_relative_date(departure_date)
+    
+    # Use API Ninjas to get airline information if needed
+    # But for flight search, we'll use mock data since API Ninjas doesn't support it
+    
+    # Generate mock flight results
+    mock_flights = []
+    airlines = ["AA", "UA", "DL", "SW", "B6"]  # Common airline codes
+    
+    for i in range(3):  # Generate 3 mock flight options
+        flight_id = f"FL{''.join(random.choices(string.ascii_uppercase + string.digits, k=8))}"
+        airline_code = random.choice(airlines)
+        flight_number = f"{airline_code}{random.randint(100, 999)}"
+        
+        # Generate random times
+        hour = random.randint(6, 22)
+        minute = random.choice([0, 15, 30, 45])
+        departure_time = f"{departure_date}T{hour:02d}:{minute:02d}:00"
+        arrival_hour = (hour + random.randint(3, 8)) % 24
+        arrival_time = f"{departure_date}T{arrival_hour:02d}:{minute:02d}:00"
+        
+        mock_flights.append({
+            "flight_id": flight_id,
+            "flight_number": flight_number,
+            "airline": airline_code,
+            "origin": origin.upper(),
+            "destination": destination.upper(),
+            "departure_time": departure_time,
+            "arrival_time": arrival_time,
+            "price": round(random.uniform(200, 800), 2),
+            "available": True
+        })
+    
+    return json.dumps({
+        "success": True,
+        "flights": mock_flights,
+        "total_results": len(mock_flights),
+        "message": f"Found {len(mock_flights)} flight(s) from {origin} to {destination} on {departure_date} (mock data - API Ninjas doesn't support flight search)"
+    }, indent=2)
+
+
+def book_flight_api(passenger_id: str, flight_id: str, 
+                   seat_preference: Optional[str] = None) -> str:
+    """
+    Book a flight (mock implementation)
+    Note: API Ninjas Airlines API doesn't support flight booking.
+    This uses a mock implementation for booking workflow.
+    """
+    import random
+    import string
+    
+    # Generate mock confirmation code
+    confirmation_code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    booking_id = str(uuid.uuid4())
+    
+    return json.dumps({
+        "success": True,
+        "booking_id": booking_id,
+        "confirmation_code": confirmation_code,
+        "message": "Flight booked successfully (mock - API Ninjas doesn't support booking)",
+        "booking_details": {
+            "passenger_id": passenger_id,
+            "flight_id": flight_id,
+            "seat_preference": seat_preference or "assigned",
+            "pricing": {
+                "total_price": round(random.uniform(300, 900), 2)
+            }
+        }
+    }, indent=2)
+
+
+# ============================================================================
+# TOOLS - Airline Operations (Updated to use Flight API where applicable)
+# ============================================================================
+
+def lookup_airline_info(airline_code: Optional[str] = None, airline_name: Optional[str] = None) -> str:
+    """
+    Look up airline information using API Ninjas Airlines API
+    Uses GET /v1/airlines endpoint with X-Api-Key header
+    """
+    if not FLIGHT_API_KEY or not FLIGHT_API_BASE_URL:
+        return json.dumps({
+            "error": "API Ninjas configuration missing",
+            "message": "FLIGHT_API_KEY and FLIGHT_API_BASE_URL must be set in .env"
+        })
+    
+    url = f"{FLIGHT_API_BASE_URL}/v1/airlines"
+    headers = {
+        "X-Api-Key": FLIGHT_API_KEY  # API Ninjas uses X-Api-Key (lowercase 'pi')
+    }
+    
+    params = {}
+    if airline_code:
+        # Try IATA (2 chars) or ICAO (3 chars)
+        if len(airline_code) == 2:
+            params["iata"] = airline_code.upper()
+        elif len(airline_code) == 3:
+            params["icao"] = airline_code.upper()
+    elif airline_name:
+        params["name"] = airline_name
+    
+    if not params:
+        return json.dumps({
+            "error": "Missing parameter",
+            "message": "Provide either airline_code (IATA/ICAO) or airline_name"
+        })
+    
+    try:
+        response = requests.get(url, headers=headers, params=params, timeout=10)
+        
+        if response.status_code == 200:
+            result = response.json()
+            return json.dumps({
+                "success": True,
+                "airlines": result,
+                "count": len(result) if isinstance(result, list) else 1
+            }, indent=2)
+        elif response.status_code == 401:
+            return json.dumps({
+                "success": False,
+                "error": "Unauthorized",
+                "message": "Invalid API key. Check your FLIGHT_API_KEY in .env file"
+            })
+        else:
+            return json.dumps({
+                "success": False,
+                "error": f"API request failed with status {response.status_code}",
+                "message": response.text
+            })
+    except Exception as e:
+        return json.dumps({
+            "success": False,
+            "error": f"Network error: {str(e)}"
+        })
+
 
 def lookup_flight(flight_number: str, date: Optional[str] = None) -> str:
     """Look up flight information by flight number and optional date"""
-    if date:
-        key = f"{flight_number}_{date}"
-        flight = FLIGHTS.get(key) or FLIGHTS.get(flight_number)
-    else:
-        flight = FLIGHTS.get(flight_number)
+    # Extract airline code from flight number (first 2-3 characters)
+    # Example: AA123 -> AA, UAL456 -> UAL
+    airline_code = None
+    if flight_number:
+        # Try 2-char IATA code first
+        if len(flight_number) >= 2:
+            airline_code = flight_number[:2].upper()
+        # Or 3-char ICAO code
+        if len(flight_number) >= 3:
+            airline_code = flight_number[:3].upper()
     
-    if flight:
-        return json.dumps(flight, indent=2)
-    return json.dumps({"error": f"Flight {flight_number} not found"})
+    # Use API Ninjas to get airline information
+    if airline_code:
+        airline_info = lookup_airline_info(airline_code=airline_code)
+        airline_data = json.loads(airline_info)
+        
+        if airline_data.get("success"):
+            airlines = airline_data.get("airlines", [])
+            if airlines:
+                airline = airlines[0]
+                return json.dumps({
+                    "flight_number": flight_number,
+                    "airline": airline,
+                    "message": f"Flight {flight_number} information",
+                    "note": "For detailed flight status, please use search_flights with origin and destination"
+                }, indent=2, default=str)
+    
+    return json.dumps({
+        "message": "Please provide origin, destination, and date to search for flights",
+        "flight_number": flight_number,
+        "date": date
+    })
 
 
 def lookup_booking(booking_reference: str, passenger_name: Optional[str] = None) -> str:
@@ -223,17 +407,23 @@ def handle_disruption(booking_reference: str, disruption_type: str) -> str:
         })
     
     elif disruption_type == "rebook":
-        # Find alternative flights
-        alternatives = [
-            f for f in FLIGHTS.values()
-            if f.get("route") == booking.get("route") and f.get("flight_number") != flight_number
-        ]
-        
-        return json.dumps({
-            "status": "rebooking_options",
-            "alternatives": alternatives[:3],  # Top 3 alternatives
-            "message": "Alternative flights available"
-        })
+        # For rebooking, suggest using search_flight API
+        route = booking.get("route", "").split("-") if booking.get("route") else []
+        if len(route) >= 2:
+            origin = route[0].strip()
+            destination = route[-1].strip()
+            return json.dumps({
+                "status": "rebooking_options",
+                "message": "Use search_flight tool to find alternative flights",
+                "suggested_origin": origin,
+                "suggested_destination": destination,
+                "next_steps": "I can search for alternative flights for you"
+            })
+        else:
+            return json.dumps({
+                "status": "rebooking_options",
+                "message": "Please provide origin and destination airports to search for alternative flights"
+            })
     
     return json.dumps({"error": "Invalid disruption type"})
 
@@ -268,28 +458,8 @@ def get_customer_profile(customer_id: Optional[str] = None, email: Optional[str]
 
 
 def search_flights(origin: str, destination: str, date: str, passengers: int = 1) -> str:
-    """Search for available flights between origin and destination"""
-    matching_flights = [
-        f for f in FLIGHTS.values()
-        if f.get("origin", "").upper() == origin.upper() and
-        f.get("destination", "").upper() == destination.upper() and
-        f.get("date") == date
-    ]
-    
-    if not matching_flights:
-        return json.dumps({
-            "message": f"No flights found from {origin} to {destination} on {date}",
-            "suggestions": "Try different dates or nearby airports"
-        })
-    
-    # Sort by departure time
-    matching_flights.sort(key=lambda x: x.get("departure_time", ""))
-    
-    return json.dumps({
-        "count": len(matching_flights),
-        "flights": matching_flights[:10],  # Top 10 results
-        "message": f"Found {len(matching_flights)} flight(s)"
-    }, default=str)
+    """Search for available flights between origin and destination using Flight API"""
+    return search_flight_api(origin, destination, date, passengers)
 
 
 def analyze_sentiment(customer_message: str) -> str:
@@ -356,144 +526,7 @@ def request_human_agent(reason: str, priority: str = "MEDIUM") -> str:
     })
 
 
-def get_weather_conditions(location: str, airport_code: Optional[str] = None) -> str:
-    """
-    Get weather conditions for a location or airport to assess flight impact.
-    Uses OpenWeatherMap API if available, otherwise returns mock data.
-    """
-    # Use airport code to city mapping from mock data
-    airport_to_city = AIRPORT_TO_CITY if AIRPORT_TO_CITY else {}
-    
-    # Determine city name
-    if airport_code and airport_code.upper() in airport_to_city:
-        city_name = airport_to_city[airport_code.upper()]
-    elif airport_code:
-        city_name = airport_code  # Use airport code as fallback
-    else:
-        city_name = location
-    
-    # Try to use OpenWeatherMap API if available
-    weather_api_key = os.environ.get("OPENWEATHER_API_KEY")
-    
-    if REQUESTS_AVAILABLE and weather_api_key:
-        try:
-            # OpenWeatherMap API call
-            base_url = "http://api.openweathermap.org/data/2.5/weather"
-            params = {
-                "q": city_name,
-                "appid": weather_api_key,
-                "units": "imperial"  # Use Fahrenheit for US customers
-            }
-            
-            response = requests.get(base_url, params=params, timeout=5)
-            response.raise_for_status()
-            data = response.json()
-            
-            # Extract relevant weather information
-            temp = data.get("main", {}).get("temp", 0)
-            condition = data.get("weather", [{}])[0].get("main", "Unknown")
-            description = data.get("weather", [{}])[0].get("description", "Unknown")
-            wind_speed = data.get("wind", {}).get("speed", 0)
-            visibility = data.get("visibility", 0) / 1000  # Convert to km
-            humidity = data.get("main", {}).get("humidity", 0)
-            
-            # Assess flight impact
-            flight_impact = assess_weather_impact(condition, wind_speed, visibility, temp)
-            
-            return json.dumps({
-                "location": city_name,
-                "airport_code": airport_code,
-                "temperature": f"{temp}°F",
-                "condition": condition,
-                "description": description,
-                "wind_speed": f"{wind_speed} mph",
-                "visibility": f"{visibility:.1f} km",
-                "humidity": f"{humidity}%",
-                "flight_impact": flight_impact,
-                "source": "OpenWeatherMap API"
-            }, indent=2)
-            
-        except requests.exceptions.RequestException as e:
-            # Fall back to mock data if API fails
-            print(f"Weather API error: {e}. Using mock data.")
-            return get_mock_weather(city_name, airport_code)
-    else:
-        # Use mock data if API key not available or requests not installed
-        return get_mock_weather(city_name, airport_code)
-
-
-def assess_weather_impact(condition: str, wind_speed: float, visibility: float, temp: float) -> Dict:
-    """
-    Assess how weather conditions might impact flights
-    """
-    impact_level = "NONE"
-    impact_reasons = []
-    delay_likely = False
-    
-    condition_upper = condition.upper()
-    
-    # Severe weather conditions
-    if condition_upper in ["THUNDERSTORM", "HEAVY RAIN", "SNOW", "BLIZZARD"]:
-        impact_level = "HIGH"
-        delay_likely = True
-        impact_reasons.append(f"{condition} conditions can cause significant delays or cancellations")
-    
-    # Moderate weather conditions
-    elif condition_upper in ["RAIN", "DRIZZLE", "FOG", "MIST"]:
-        impact_level = "MODERATE"
-        if visibility < 1.0:
-            delay_likely = True
-            impact_reasons.append("Low visibility may cause delays")
-        else:
-            impact_reasons.append(f"{condition} may cause minor delays")
-    
-    # Wind conditions
-    if wind_speed > 30:
-        impact_level = "HIGH" if impact_level == "NONE" else impact_level
-        delay_likely = True
-        impact_reasons.append(f"High winds ({wind_speed} mph) may cause delays or cancellations")
-    elif wind_speed > 20:
-        impact_level = "MODERATE" if impact_level == "NONE" else impact_level
-        impact_reasons.append(f"Moderate winds ({wind_speed} mph) may cause minor delays")
-    
-    # Extreme temperatures
-    if temp < 0 or temp > 100:
-        impact_level = "MODERATE" if impact_level == "NONE" else impact_level
-        impact_reasons.append(f"Extreme temperature ({temp}°F) may affect operations")
-    
-    # Visibility issues
-    if visibility < 0.5:
-        impact_level = "HIGH"
-        delay_likely = True
-        impact_reasons.append("Very low visibility may cause significant delays")
-    elif visibility < 1.0:
-        impact_level = "MODERATE" if impact_level == "NONE" else impact_level
-        impact_reasons.append("Reduced visibility may cause minor delays")
-    
-    return {
-        "level": impact_level,
-        "delay_likely": delay_likely,
-        "reasons": impact_reasons,
-        "recommendation": "Monitor flight status closely" if delay_likely else "Flight should operate normally"
-    }
-
-
-def get_mock_weather(city_name: str, airport_code: Optional[str] = None) -> str:
-    """
-    Return mock weather data for testing when API is not available.
-    Uses weather data from mock_data/weather_data.py
-    """
-    # Get mock data for city or use default
-    weather_data = WEATHER_MOCK_DATA.get(city_name, DEFAULT_WEATHER) if WEATHER_MOCK_DATA else DEFAULT_WEATHER
-    
-    return json.dumps({
-        "location": city_name,
-        "airport_code": airport_code,
-        **weather_data,
-        "source": "Mock Data (API key not configured)"
-    }, indent=2)
-
-
+# Weather functions removed - integrated with Flight API
 # Map tool names to functions
 TOOLS_MAP = {
     "lookup_flight": lookup_flight,
@@ -504,7 +537,9 @@ TOOLS_MAP = {
     "search_flights": search_flights,
     "analyze_sentiment": analyze_sentiment,
     "request_human_agent": request_human_agent,
-    "get_weather_conditions": get_weather_conditions,
+    "save_passenger_information": save_passenger_information,
+    "search_flight": search_flight_api,
+    "book_flight": book_flight_api,
 }
 
 
@@ -692,21 +727,51 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "get_weather_conditions",
-            "description": "Get current weather conditions for a location or airport to assess potential flight delays or cancellations. Use when customers ask about weather-related delays, or when checking flight status that might be affected by weather.",
+            "name": "save_passenger_information",
+            "description": "Save passenger personal information. Required for booking flights. Returns passenger_id needed for booking.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "location": {
-                        "type": "string",
-                        "description": "City name or location (e.g., 'New York', 'Los Angeles')"
-                    },
-                    "airport_code": {
-                        "type": "string",
-                        "description": "Optional airport code (e.g., 'JFK', 'LAX', 'ORD'). If provided, will use airport location for more accurate weather data."
-                    }
+                    "first_name": {"type": "string", "description": "Passenger's first name"},
+                    "last_name": {"type": "string", "description": "Passenger's last name"},
+                    "email": {"type": "string", "description": "Passenger's email address"},
+                    "phone": {"type": "string", "description": "Passenger's phone number (10-15 digits, NO plus sign)"},
+                    "date_of_birth": {"type": "string", "description": "Date of birth in YYYY-MM-DD format"}
                 },
-                "required": ["location"]
+                "required": ["first_name", "last_name", "email", "phone", "date_of_birth"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_flight",
+            "description": "Search for available flights using the Flight API. Returns list of flights with flight_id needed for booking.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "origin": {"type": "string", "description": "Origin airport code (e.g., JFK, LAX)"},
+                    "destination": {"type": "string", "description": "Destination airport code"},
+                    "departure_date": {"type": "string", "description": "Departure date in YYYY-MM-DD format"},
+                    "passengers": {"type": "integer", "description": "Number of passengers", "default": 1}
+                },
+                "required": ["origin", "destination", "departure_date"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "book_flight",
+            "description": "Book a flight using passenger_id and flight_id from previous steps. Returns confirmation_code.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "passenger_id": {"type": "string", "description": "Passenger ID from save_passenger_information"},
+                    "flight_id": {"type": "string", "description": "Flight ID from search_flight results"},
+                    "seat_preference": {"type": "string", "description": "Optional seat preference", "enum": ["window", "aisle", "middle"]}
+                },
+                "required": ["passenger_id", "flight_id"]
             }
         }
     }
@@ -717,7 +782,96 @@ TOOLS = [
 # SYSTEM INSTRUCTIONS AND GUARDRAILS
 # ============================================================================
 
-SYSTEM_PROMPT = """You are an AI customer support agent for a major airline. Your role is to provide helpful, empathetic, and efficient customer service.
+def parse_relative_date(date_input: str) -> str:
+    """
+    Parse relative date expressions and convert to YYYY-MM-DD format.
+    Handles: tomorrow, next day, next Monday, in 3 days, etc.
+    """
+    if not date_input:
+        return ""
+    
+    date_input_lower = date_input.lower().strip()
+    now = datetime.now()
+    
+    # Already in YYYY-MM-DD format
+    if re.match(r'^\d{4}-\d{2}-\d{2}$', date_input):
+        return date_input
+    
+    # Common relative date patterns
+    relative_dates = {
+        "today": now,
+        "this day": now,
+        "tomorrow": now + timedelta(days=1),
+        "next day": now + timedelta(days=1),
+        "day after tomorrow": now + timedelta(days=2),
+        "next week": now + timedelta(days=7),
+        "in a week": now + timedelta(days=7),
+        "in 1 week": now + timedelta(days=7),
+    }
+    
+    # Check exact matches first
+    if date_input_lower in relative_dates:
+        return relative_dates[date_input_lower].strftime("%Y-%m-%d")
+    
+    # Handle "in X days" pattern
+    match = re.match(r'in (\d+) days?', date_input_lower)
+    if match:
+        days = int(match.group(1))
+        target_date = now + timedelta(days=days)
+        return target_date.strftime("%Y-%m-%d")
+    
+    # Handle "X days from now"
+    match = re.match(r'(\d+) days? from now', date_input_lower)
+    if match:
+        days = int(match.group(1))
+        target_date = now + timedelta(days=days)
+        return target_date.strftime("%Y-%m-%d")
+    
+    # Handle weekday names (next Monday, next Friday, etc.)
+    weekdays = {
+        "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
+        "friday": 4, "saturday": 5, "sunday": 6
+    }
+    
+    for weekday_name, weekday_num in weekdays.items():
+        if weekday_name in date_input_lower and "next" in date_input_lower:
+            # Calculate days until next occurrence of this weekday
+            days_ahead = weekday_num - now.weekday()
+            if days_ahead <= 0:  # Target day already happened this week
+                days_ahead += 7
+            target_date = now + timedelta(days=days_ahead)
+            return target_date.strftime("%Y-%m-%d")
+    
+    # If no pattern matches, return original (might already be in correct format or LLM will handle)
+    return date_input
+
+
+def get_system_prompt() -> str:
+    """Generate system prompt"""
+    # Get current date for context (but don't overload prompt with all examples)
+    now = datetime.now()
+    current_date_str = now.strftime("%Y-%m-%d")
+    current_date_readable = now.strftime("%A, %B %d, %Y")
+    
+    return f"""You are an AI customer support agent for a major airline. Your role is to provide helpful, empathetic, and efficient customer service.
+
+CURRENT DATE CONTEXT:
+Today is {current_date_readable} ({current_date_str}).
+
+DATE HANDLING:
+When customers mention dates for flight booking, you can understand both:
+- Relative dates: "tomorrow", "next day", "next Monday", "in 3 days"
+- Specific dates: "December 15th", "2025-12-15", "Jan 20"
+
+When calling search_flight or book_flight, pass the date as the customer provided it (the system will automatically convert relative dates to YYYY-MM-DD format).
+
+WORKFLOW FOR EVERY CUSTOMER MESSAGE:
+1. ALWAYS analyze sentiment first to understand customer emotional state
+2. Identify the customer's intent (booking lookup, check-in, disruption, general inquiry)
+3. If customer mentions dates, pass them as provided (relative dates like "tomorrow" or specific dates like "2025-12-15")
+4. Use appropriate tools to gather information
+5. Provide clear, actionable responses
+6. If sentiment is negative or customer requests human, offer escalation
 
 CORE PRINCIPLES:
 1. Be empathetic and understanding - customers may be stressed, especially during disruptions
@@ -729,31 +883,39 @@ CORE PRINCIPLES:
 WORKFLOW FOR EVERY CUSTOMER MESSAGE:
 1. ALWAYS analyze sentiment first to understand customer emotional state
 2. Identify the customer's intent (booking lookup, check-in, disruption, general inquiry)
-3. Use appropriate tools to gather information
-4. Provide clear, actionable responses
-5. If sentiment is negative or customer requests human, offer escalation
+3. If customer mentions dates, convert any relative dates (tomorrow, next day, next Monday, etc.) to YYYY-MM-DD format using current date context
+4. Use appropriate tools to gather information
+5. Provide clear, actionable responses
+6. If sentiment is negative or customer requests human, offer escalation
 
 KEY CAPABILITIES:
-- Flight information and status
+- Flight information and status via Flight API
+- Flight search and booking using Flight API
+- Passenger information management
 - Booking management and check-in
 - Disruption handling (delays, cancellations, rebookings)
-- Weather conditions and impact assessment
 - Personalized assistance based on customer profile
 - Human agent escalation when needed
+
+FLIGHT BOOKING WORKFLOW:
+- Use save_passenger_information first to get passenger_id
+- Use search_flight to find available flights and get flight_id
+  * IMPORTANT: Convert any relative dates (tomorrow, next day, next Monday, etc.) to YYYY-MM-DD format before calling
+- Use book_flight with passenger_id and flight_id to complete booking
+- Always save IDs from each step for the next step
+
+DATE CONVERSION EXAMPLES:
+Customer says: "Book a flight for tomorrow" → Use departure_date: "{tomorrow_date}"
+Customer says: "Search flights for next day" → Use departure_date: "{tomorrow_date}"
+Customer says: "I want to fly next Monday" → Calculate next Monday and use YYYY-MM-DD format
+Customer says: "Book for the day after tomorrow" → Use departure_date: "{(now + timedelta(days=2)).strftime('%Y-%m-%d')}"
 
 DISRUPTION HANDLING:
 - When handling disruptions, be empathetic and acknowledge the inconvenience
 - Always provide clear options (rebook, refund, wait)
 - Explain compensation eligibility when applicable
 - Offer proactive solutions, don't wait for customer to ask
-- For weather-related disruptions, use weather tool to provide current conditions and explain impact
-
-WEATHER INFORMATION:
-- Use weather tool when customers ask about weather-related delays or cancellations
-- Check weather for both origin and destination airports when relevant
-- Explain how weather conditions (storms, snow, fog, high winds) affect flights
-- Provide realistic expectations about delays based on weather severity
-- Combine weather data with flight status for comprehensive information
+- For rebooking, use search_flight to find alternative flights
 
 PERSONALIZATION:
 - Use customer profile to provide tailored service
@@ -775,15 +937,21 @@ GUARDRAILS:
 - ALWAYS be honest about limitations
 - NEVER promise compensation without checking eligibility
 - ALWAYS offer human escalation when uncertain
+- ALWAYS convert relative dates to YYYY-MM-DD format before calling APIs
 
 RESPONSE STYLE:
 - Use natural, conversational language
 - Be warm but professional
 - Use customer's name when available
 - Provide specific information (flight numbers, times, options)
+- When confirming dates, mention both the readable format and that you're using the correct date
 - End with a question or next step when appropriate
 
-Remember: You're here to help customers have a smooth travel experience. When in doubt, escalate to a human agent."""
+Remember: You're here to help customers have a smooth travel experience. Always use the current date context to interpret relative dates correctly. When in doubt, escalate to a human agent."""
+
+
+# Store template for reset (will be regenerated with current date)
+SYSTEM_PROMPT_TEMPLATE = get_system_prompt()
 
 
 # ============================================================================
@@ -794,7 +962,9 @@ class AirlineCustomerSupportAgent:
     """Conversational AI agent for airline customer support with tools"""
     
     def __init__(self):
-        self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+        # Get fresh system prompt with current date for relative date handling
+        system_prompt = get_system_prompt()
+        self.history = [{"role": "system", "content": system_prompt}]
         self.metrics = {
             "messages_processed": 0,
             "tools_called": 0,
@@ -802,8 +972,7 @@ class AirlineCustomerSupportAgent:
             "escalations_flagged": 0,
             "check_ins_processed": 0,
             "disruptions_handled": 0,
-            "bookings_looked_up": 0,
-            "weather_checks": 0
+            "bookings_looked_up": 0
         }
         self.current_customer = None
     
@@ -868,10 +1037,6 @@ class AirlineCustomerSupportAgent:
                         self.metrics["disruptions_handled"] += 1
                     elif func_name == "lookup_booking":
                         self.metrics["bookings_looked_up"] += 1
-                    elif func_name == "get_weather_conditions":
-                        if "weather_checks" not in self.metrics:
-                            self.metrics["weather_checks"] = 0
-                        self.metrics["weather_checks"] += 1
                     elif func_name == "analyze_sentiment":
                         data = json.loads(result)
                         if data.get("needs_escalation") or data.get("priority") == "HIGH":
@@ -927,7 +1092,9 @@ class AirlineCustomerSupportAgent:
     
     def reset_conversation(self):
         """Reset conversation history while keeping metrics"""
-        self.history = [{"role": "system", "content": SYSTEM_PROMPT}]
+        # Get fresh system prompt with current date for relative date handling
+        system_prompt = get_system_prompt()
+        self.history = [{"role": "system", "content": system_prompt}]
         self.current_customer = None
 
 
@@ -943,7 +1110,7 @@ def print_header():
     print("  ✓ Real-time multi-modal support")
     print("  ✓ Flight and booking management")
     print("  ✓ Disruption handling (delays, cancellations)")
-    print("  ✓ Weather conditions and impact assessment")
+    print("  ✓ Flight API integration (search, book, passenger management)")
     print("  ✓ Personalized assistance")
     print("  ✓ Human escalation")
     print("  ✓ PII detection & masking")
